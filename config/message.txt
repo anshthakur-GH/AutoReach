@@ -1,0 +1,6 @@
+{Hi|Hey|Hello} {first_name},
+
+Hope you're doing well. I wanted to reach out and reconnect.
+
+Best,
+[Your name]

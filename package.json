@@ -1,0 +1,23 @@
+{
+  "name": "autoreach",
+  "version": "0.1.0",
+  "private": true,
+  "description": "AutoReach - Offline Browser Automation. Local LinkedIn connection messenger driven via CDP against your own Chrome.",
+  "type": "module",
+  "main": "src/cli/index.js",
+  "scripts": {
+    "test": "node src/tools/selftest.js",
+    "check": "node src/cli/index.js check",
+    "doctor": "node src/tools/doctor.js",
+    "discover": "node src/tools/discover.js",
+    "scrape": "node src/cli/index.js scrape",
+    "send": "node src/cli/index.js send",
+    "send:live": "node src/cli/index.js send --live"
+  },
+  "dependencies": {
+    "playwright-core": "^1.49.0"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

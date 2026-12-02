@@ -1,0 +1,74 @@
+{
+  "_comment": "Ordered fallback lists. First selector that matches wins. Run `npm run discover` against a live LinkedIn connections page and update these when LinkedIn changes its DOM. Run `npm run doctor` to see which ones still resolve.",
+
+  "connectionCard": [
+    "[componentkey*='ConnectionsList'] > div > div",
+    "[data-view-name='connections-list'] li",
+    "li.mn-connection-card",
+    ".mn-connection-card",
+    "section.scaffold-finite-scroll__content > ul > li"
+  ],
+
+  "cardName": [
+    "a[href*='/in/'] p:first-of-type",
+    ".mn-connection-card__name",
+    "a[href*='/in/'] span[dir='ltr']",
+    "span.entity-result__title-text a span[aria-hidden='true']"
+  ],
+
+  "cardProfileLink": [
+    "a[href*='/in/']"
+  ],
+
+  "cardMessageButton": [
+    "button:has-text('Message')",
+    "a:has-text('Message')",
+    ".mn-connection-card__message-btn"
+  ],
+
+  "loadMoreButton": [
+    "button:has-text('Load more')",
+    "button:has-text('Show more results')",
+    ".scaffold-finite-scroll__load-button"
+  ],
+
+  "composerBox": [
+    ".msg-form__contenteditable[contenteditable='true']",
+    "div[contenteditable='true'][role='textbox']",
+    ".msg-form__msg-content-container div[contenteditable='true']"
+  ],
+
+  "sendButton": [
+    "button.msg-form__send-button",
+    "button.msg-form__send-btn",
+    ".msg-form__right-actions button[type='submit']",
+    "button:has-text('Send')"
+  ],
+
+  "composerCloseButton": [
+    "button[data-control-name='overlay.close_conversation_window']",
+    ".msg-overlay-bubble-header__control--close",
+    ".msg-overlay-bubble-header button[aria-label*='Close']"
+  ],
+
+  "sentMessageBubble": [
+    ".msg-s-event-listitem__body",
+    ".msg-s-message-group__event .msg-s-event__content"
+  ],
+
+  "blockSignals": {
+    "captcha": [
+      "iframe[src*='captcha']",
+      "iframe[title*='challenge']",
+      "#captcha-internal",
+      "[data-id='challenge']"
+    ],
+    "checkpoint": [
+      "text=/unusual activity/i",
+      "text=/verify.{0,20}identity/i",
+      "text=/we.{0,10}restricted your account/i",
+      "text=/you.{0,5}ve reached the (weekly|monthly) limit/i",
+      "text=/try again later/i"
+    ]
+  }
+}

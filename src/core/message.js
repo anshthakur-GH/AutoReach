@@ -1,0 +1,93 @@
+import fs from 'node:fs';
+import { MESSAGE_FILE } from './paths.js';
+
+const HONORIFICS = /^(mr|mrs|ms|miss|dr|prof|professor|sir|er|ca|adv)\.?$/i;
+
+// Emoji, pictographs, variation selectors, ZWJ.
+const EMOJI = /[\u{1F000}-\u{1FAFF}\u{2190}-\u{27BF}\u{FE0F}\u{200D}\u{2B00}-\u{2BFF}]/gu;
+
+/**
+ * Pull a usable first name out of a LinkedIn display name.
+ * Returns null when nothing sane survives - callers must fall back rather than
+ * render an empty greeting.
+ */
+export function extractFirstName(fullName) {
+  if (!fullName) return null;
+
+  let s = String(fullName)
+    .replace(EMOJI, ' ')
+    .replace(/\(.*?\)/g, ' ')          // "Alex (Acme Corp)"
+    .split(/[,|\u2013\u2014\u00b7]/)[0] // credentials / headline after , | - .
+    .replace(/\b(she|he|they)\/(her|him|them)\b/gi, ' ') // pronoun tags
+    .replace(/[^\p{L}\p{M}'\-\s.]/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  if (!s) return null;
+
+  let parts = s.split(' ').filter(Boolean);
+  while (parts.length > 1 && HONORIFICS.test(parts[0].replace(/\./g, ''))) parts.shift();
+  if (!parts.length) return null;
+
+  let first = parts[0].replace(/\.+$/, '');
+  if (first.length < 2 && parts.length > 1) first = parts[1].replace(/\.+$/, '');
+  if (!first || first.length < 2) return null;
+
+  // Shouty all-caps names read badly in a greeting.
+  if (first === first.toUpperCase() && first.length > 1) {
+    first = first[0].toUpperCase() + first.slice(1).toLowerCase();
+  }
+  return first;
+}
+
+/** Resolve {a|b|c} spintax groups. Placeholders like {first_name} have no pipe and are left alone. */
+export function resolveSpintax(text, rng = Math.random) {
+  return text.replace(/\{([^{}]*\|[^{}]*)\}/g, (_, group) => {
+    const opts = group.split('|');
+    return opts[Math.floor(rng() * opts.length)];
+  });
+}
+
+export function renderTemplate(template, vars, rng = Math.random) {
+  let out = resolveSpintax(template, rng);
+  for (const [k, v] of Object.entries(vars)) {
+    out = out.replaceAll(`{${k}}`, v);
+  }
+  return out.replace(/[ \t]+\n/g, '\n').trim();
+}
+
+export function loadTemplate() {
+  return fs.readFileSync(MESSAGE_FILE, 'utf8');
+}
+
+/** Builds the message for one person. Falls back to the full name, then a neutral greeting. */
+export function buildMessage(template, person, rng = Math.random) {
+  const first = extractFirstName(person.name) || person.name?.trim() || 'there';
+  return renderTemplate(template, { first_name: first }, rng);
+}
+
+/** Remaining unresolved {placeholders} - surfaced by the dry run before anything sends. */
+export function unresolvedPlaceholders(text) {
+  return [...text.matchAll(/\{([a-z_]+)\}/gi)].map((m) => m[0]);
+}
+
+/**
+ * LinkedIn shows placeholder names for restricted/private/out-of-network profiles.
+ * Greeting one produces "Hi LinkedIn," - these people get skipped, not messaged.
+ */
+const PLACEHOLDER_NAMES = [
+  /^linkedin\s+member$/i,
+  /^linkedin\s+user$/i,
+  /^member$/i,
+  /^private\b/i,
+  /^restricted\b/i,
+];
+
+export function isUnusableName(fullName) {
+  const s = String(fullName || '').trim();
+  if (!s) return true;
+  if (PLACEHOLDER_NAMES.some((re) => re.test(s))) return true;
+  // Nothing resolvable AND no letters to fall back on.
+  if (!extractFirstName(s) && !/\p{L}/u.test(s)) return true;
+  return false;
+}

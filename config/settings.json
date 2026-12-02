@@ -1,0 +1,23 @@
+{
+  "debugPort": 9222,
+
+  "dailyCap": 30,
+  "rampSchedule": [5, 5, 10, 10, 20, 20, 30],
+
+  "delayBetweenPeopleMs": [45000, 120000],
+  "longPauseEveryN": [6, 12],
+  "longPauseMs": [300000, 900000],
+  "sessionWindowMin": [20, 40],
+
+  "typingDelayMs": [40, 160],
+  "thinkPauseChance": 0.18,
+  "thinkPauseMs": [400, 1600],
+
+  "scrollPauseMs": [700, 2200],
+  "dwellAfterLoadMs": [1200, 3500],
+
+  "maxConsecutiveFailures": 3,
+  "dryRun": true,
+
+  "connectionsUrl": "https://www.linkedin.com/mynetwork/invite-connect/connections/"
+}

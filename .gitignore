@@ -1,0 +1,34 @@
+# ---------------------------------------------------------------
+# NEVER COMMIT THESE.
+#
+# chrome-profile/ is a real Chrome user-data directory. It holds
+# cookies, "Login Data" and a live LinkedIn session. Publishing it
+# would hand over account access.
+#
+# data/ holds scraped names and profile URLs of real people, plus a
+# log of who was messaged. That is third-party personal data.
+# ---------------------------------------------------------------
+chrome-profile/
+
+# Ignore the contents of data/, but keep the folder in the repo.
+# (A bare `data/` would make the negation below impossible.)
+data/*
+!data/.gitkeep
+
+node_modules/
+
+# Local overrides
+config/settings.local.json
+config/message.local.txt
+.env
+.env.*
+*.pem
+*.key
+
+# OS / editor noise
+Thumbs.db
+desktop.ini
+.DS_Store
+.vscode/
+.idea/
+*.log
