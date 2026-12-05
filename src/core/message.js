@@ -61,6 +61,25 @@ export function renderTemplate(template, vars, rng = Math.random) {
   return out.replace(/[ \t]+\n/g, '\n').trim();
 }
 
+/**
+ * Render a message EXACTLY as the author wrote it.
+ *
+ * renderTemplate() trims and collapses trailing whitespace, which is fine for a
+ * template file but wrong for text a person pasted - their blank lines, leading
+ * spaces and line breaks must survive byte for byte. Placeholders are still
+ * substituted; nothing else is touched.
+ */
+export function renderExact(template, vars, rng = Math.random) {
+  let out = resolveSpintax(template, rng);
+  for (const [k, v] of Object.entries(vars)) out = out.replaceAll(`{${k}}`, v);
+  return out;
+}
+
+export function buildMessageExact(template, person, rng = Math.random) {
+  const first = extractFirstName(person.name) || person.name?.trim() || 'there';
+  return renderExact(template, { first_name: first }, rng);
+}
+
 export function loadTemplate() {
   return fs.readFileSync(MESSAGE_FILE, 'utf8');
 }

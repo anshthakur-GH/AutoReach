@@ -33,8 +33,17 @@ export function normalizeUrl(url) {
   }
 }
 
+/**
+ * URLs of people who have REALLY been messaged.
+ *
+ * Dry-run entries are excluded, matching filterUnsent(). Counting them would
+ * mean anyone who ever appeared in a `send --dry-run` preview could never be
+ * messaged for real - a silent, permanent skip.
+ */
 export function sentUrlSet(log = load()) {
-  return new Set(log.sent.map((e) => normalizeUrl(e.profileUrl)));
+  return new Set(
+    log.sent.filter((e) => !e.dryRun).map((e) => normalizeUrl(e.profileUrl))
+  );
 }
 
 /** Real sends only - dry runs never block a later real send. */

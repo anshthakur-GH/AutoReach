@@ -11,6 +11,7 @@ import { loadTemplate, buildMessage, unresolvedPlaceholders, looksSuspicious } f
 import * as history from '../core/history.js';
 import { capForDay } from '../core/pacing.js';
 import { CONNECTIONS_FILE, STOP_FILE, DATA_DIR } from '../core/paths.js';
+import { cmdRun } from './run.js';
 
 const G = (s) => `\x1b[32m${s}\x1b[0m`;
 const R = (s) => `\x1b[31m${s}\x1b[0m`;
@@ -217,6 +218,10 @@ async function cmdSend(args) {
 const HELP = `
 ${B('AutoReach')} - Offline Browser Automation
 
+  ${B('npm start')}                     continuous send (the main one)
+                                 asks you to set up the list, pick a message,
+                                 then sends until you pause or stop it
+
   npm run check                 attach to Chrome and verify the fingerprint
   npm run discover              dump live selectors from the current page
   npm run doctor                full health + selector check
@@ -235,6 +240,7 @@ const args = parseArgs(process.argv.slice(2));
 const cmd = args._[0];
 
 const run = {
+  run: cmdRun,
   check: cmdCheck,
   scrape: () => cmdScrape(args),
   send: () => cmdSend(args),

@@ -12,8 +12,14 @@ this does the same thing with a timer attached.
 npm install
 scripts\start-chrome.bat     # dedicated Chrome profile, log in once
 npm run doctor               # verify everything before sending
-npm run send                 # dry run - sends nothing
+npm start                    # run it
 ```
+
+`npm start` waits for you to filter/scroll the list, asks which message to use,
+shows exactly what the first person will receive, then sends down the list until
+you press **P** to pause or **Q** to stop.
+
+**→ [HOW-TO-RUN.md](HOW-TO-RUN.md)** is the operating guide.
 
 ---
 

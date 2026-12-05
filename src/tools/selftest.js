@@ -12,6 +12,7 @@ import { Runner } from '../core/runner.js';
 import { capForDay, skewed } from '../core/pacing.js';
 import { extractFirstName, buildMessage, isUnusableName } from '../core/message.js';
 import { normalizeUrl } from '../core/history.js';
+import * as history from '../core/history.js';
 import { SENT_LOG_FILE, STOP_FILE } from '../core/paths.js';
 
 const G = (s) => `\x1b[32m${s}\x1b[0m`;
@@ -159,6 +160,8 @@ async function main() {
   res = await r2.run(people(10, 'a'), { dryRun: false });
   check('abort() halts the run', res.reason === 'stop-requested', `reason=${res.reason}`);
 
+  await sessionTests();
+
   restore();
 
   console.log(`\n${failed === 0 ? G('ALL PASSED') : R('FAILURES')}  ${passed} passed, ${failed} failed\n`);
@@ -170,3 +173,216 @@ main().catch((err) => {
   console.error(R('\nself-test crashed:'), err);
   process.exit(1);
 });
+
+// ---------------------------------------------------------------------------
+// LiveSession (continuous mode) - all offline, no browser.
+// ---------------------------------------------------------------------------
+
+function fakePage(pages) {
+  // `pages` is an array of "screens": each scroll reveals the next one.
+  let screen = 0;
+  const state = { scrolls: 0 };
+  return {
+    state,
+    evaluate: async (_fn, arg) => {
+      // mountedCards takes no argument; scrollStep passes {selectors, frac}.
+      if (arg === undefined || Array.isArray(arg)) {
+        const cards = pages[Math.min(screen, pages.length - 1)];
+        return cards.map((c, i) => ({
+          order: i,
+          slug: c.slug,
+          name: c.name,
+          profileUrl: `https://www.linkedin.com/in/${c.slug}`,
+          top: i * 100,
+          bottom: i * 100 + 90,
+        }));
+      }
+      state.scrolls++;
+      if (screen < pages.length - 1) screen++;
+      return { mode: 'element', tag: 'main', before: 0, after: 100, max: 1000, atBottom: screen >= pages.length - 1, moved: true };
+    },
+    locator: () => ({ count: async () => 0, first: () => ({ isVisible: async () => false }) }),
+  };
+}
+
+const P = (slug, name) => ({ slug, name });
+
+async function sessionTests() {
+  const { LiveSession } = await import('../core/session.js');
+
+  const FASTS = {
+    delayBetweenPeopleMs: [1, 2],
+    longPauseEveryN: [999, 999],
+    longPauseMs: [1, 2],
+    maxConsecutiveFailures: 3,
+  };
+
+  console.log('\n--- continuous session: ordering + streaming ---');
+  resetLog();
+  {
+    const page = fakePage([
+      [P('a', 'Alpha One'), P('b', 'Bravo Two')],
+      [P('c', 'Charlie Three'), P('d', 'Delta Four')],
+    ]);
+    const order = [];
+    const s = new LiveSession({
+      page, settings: FASTS, selectors: { connectionCard: ['x'], blockSignals: {} },
+      template: 'Hi {first_name}',
+      sendFn: async (_p, person) => { order.push(person.name); return { ok: true }; },
+    });
+    const res = await s.run();
+    check('streams across screens', order.length === 4, order.join(', '));
+    check('keeps document order', order[0] === 'Alpha One' && order[3] === 'Delta Four');
+    check('ends at list end', res.reason === 'end-of-list', `reason=${res.reason}`);
+  }
+
+  console.log('\n--- continuous session: skips already-messaged ---');
+  resetLog();
+  {
+    history.record({ profileUrl: 'https://www.linkedin.com/in/b', name: 'Bravo Two', message: 'x', dryRun: false });
+    const page = fakePage([[P('a', 'Alpha One'), P('b', 'Bravo Two'), P('c', 'Charlie Three')]]);
+    const got = [];
+    const s = new LiveSession({
+      page, settings: FASTS, selectors: { connectionCard: ['x'], blockSignals: {} },
+      template: 'Hi {first_name}',
+      sendFn: async (_p, person) => { got.push(person.slug); return { ok: true }; },
+    });
+    await s.run();
+    check('previously-messaged person skipped', !got.includes('b'), `sent to: ${got.join(',')}`);
+    check('others still messaged', got.includes('a') && got.includes('c'));
+  }
+
+  console.log('\n--- dry runs must never block a real send ---');
+  resetLog();
+  {
+    history.record({ profileUrl: 'https://www.linkedin.com/in/dry', name: 'Dry Run', message: 'x', dryRun: true });
+    history.record({ profileUrl: 'https://www.linkedin.com/in/real', name: 'Real Send', message: 'x', dryRun: false });
+    const urls = history.sentUrlSet();
+    check('dry-run entry not treated as sent', !urls.has('https://www.linkedin.com/in/dry'));
+    check('real send treated as sent', urls.has('https://www.linkedin.com/in/real'));
+
+    const page = fakePage([[P('dry', 'Dry Run'), P('real', 'Real Send'), P('fresh', 'Fresh Person')]]);
+    const got = [];
+    const s2 = new LiveSession({
+      page, settings: FASTS, selectors: { connectionCard: ['x'], blockSignals: {} },
+      template: 'Hi {first_name}',
+      sendFn: async (_p, person) => { got.push(person.slug); return { ok: true }; },
+    });
+    await s2.run();
+    check('previously dry-run person IS messaged for real', got.includes('dry'), `sent to: ${got.join(',')}`);
+    check('really-sent person still skipped', !got.includes('real'));
+  }
+
+  console.log('\n--- continuous session: no daily cap ---');
+  resetLog();
+  {
+    const many = Array.from({ length: 25 }, (_, i) => P(`p${i}`, `Person${i} Last`));
+    const page = fakePage([many]);
+    const s = new LiveSession({
+      page, settings: { ...FASTS, dailyCap: 3, rampSchedule: [1] },
+      selectors: { connectionCard: ['x'], blockSignals: {} },
+      template: 'Hi {first_name}', sendFn: async () => ({ ok: true }),
+    });
+    const res = await s.run();
+    check('ignores dailyCap in continuous mode', res.sent === 25, `sent=${res.sent} (cap was 3)`);
+  }
+
+  console.log('\n--- continuous session: pause / resume / stop ---');
+  resetLog();
+  {
+    const many = Array.from({ length: 30 }, (_, i) => P(`q${i}`, `Qq${i} Last`));
+    const page = fakePage([many]);
+    let n = 0;
+    const s = new LiveSession({
+      page, settings: { ...FASTS, delayBetweenPeopleMs: [40, 60] },
+      selectors: { connectionCard: ['x'], blockSignals: {} },
+      template: 'Hi {first_name}',
+      sendFn: async () => { n++; return { ok: true }; },
+    });
+    let pausedSeen = false, resumedSeen = false;
+    s.on('paused', () => { pausedSeen = true; });
+    s.on('resumed', () => { resumedSeen = true; });
+
+    const runP = s.run();
+    await new Promise((r) => setTimeout(r, 120));
+    s.pause();
+    const atPause = n;
+    await new Promise((r) => setTimeout(r, 400));
+    const afterPauseIdle = n;
+    check('pause halts sending', afterPauseIdle === atPause, `${atPause} -> ${afterPauseIdle} during 400ms pause`);
+    check('paused event fired', pausedSeen);
+
+    s.resume();
+    await new Promise((r) => setTimeout(r, 200));
+    check('resumed event fired', resumedSeen);
+    check('resume continues sending', n > afterPauseIdle, `${afterPauseIdle} -> ${n}`);
+
+    s.stop();
+    const res = await runP;
+    check('stop ends the run', res.reason === 'stopped', `reason=${res.reason}`);
+    check('stopped before exhausting list', res.sent < 30, `sent=${res.sent}/30`);
+  }
+
+  console.log('\n--- continuous session: blocked aborts immediately ---');
+  resetLog();
+  {
+    const page = fakePage([[P('a', 'Alpha One'), P('b', 'Bravo Two'), P('c', 'Charlie Three'), P('d', 'Delta Four')]]);
+    let i = 0;
+    const s = new LiveSession({
+      page, settings: FASTS, selectors: { connectionCard: ['x'], blockSignals: {} },
+      template: 'Hi {first_name}',
+      sendFn: async () => (++i >= 3 ? { ok: false, blocked: 'captcha', reason: 'blocked:captcha' } : { ok: true }),
+    });
+    const res = await s.run();
+    check('aborts on block', res.reason === 'blocked:captcha', `reason=${res.reason}`);
+    check('sends only what preceded it', res.sent === 2, `sent=${res.sent}`);
+  }
+
+  console.log('\n--- continuous session: consecutive failure guard ---');
+  resetLog();
+  {
+    const page = fakePage([[P('a', 'A One'), P('b', 'B Two'), P('c', 'C Three'), P('d', 'D Four'), P('e', 'E Five')]]);
+    const s = new LiveSession({
+      page, settings: FASTS, selectors: { connectionCard: ['x'], blockSignals: {} },
+      template: 'Hi {first_name}',
+      sendFn: async () => ({ ok: false, reason: 'card-not-found' }),
+    });
+    const res = await s.run();
+    check('stops after 3 consecutive failures', res.reason === 'too-many-consecutive-failures', `reason=${res.reason}`);
+  }
+
+  console.log('\n--- pasted message is sent verbatim ---');
+  resetLog();
+  {
+    const pasted = 'Hi {first_name},\n\n   indented\n\n\ntriple blank above\nBest,\nAnsh';
+    const page = fakePage([[P('a', 'Alpha One')]]);
+    let captured = null;
+    const s = new LiveSession({
+      page, settings: FASTS, selectors: { connectionCard: ['x'], blockSignals: {} },
+      template: pasted,
+      sendFn: async (_p, _person, text) => { captured = text; return { ok: true }; },
+    });
+    await s.run();
+    check('placeholder substituted', captured.startsWith('Hi Alpha,'));
+    check('indentation preserved', captured.includes('\n   indented'));
+    check('consecutive blank lines preserved', captured.includes('\n\n\ntriple blank above'));
+    check('no trailing trim applied', captured === pasted.replace('{first_name}', 'Alpha'));
+  }
+
+  console.log('\n--- STOP file halts continuous mode ---');
+  resetLog();
+  {
+    const many = Array.from({ length: 20 }, (_, i) => P(`s${i}`, `Ss${i} Last`));
+    const page = fakePage([many]);
+    let n = 0;
+    const s = new LiveSession({
+      page, settings: FASTS, selectors: { connectionCard: ['x'], blockSignals: {} },
+      template: 'Hi {first_name}',
+      sendFn: async () => { if (++n === 2) fs.writeFileSync(STOP_FILE, 'stop'); return { ok: true }; },
+    });
+    const res = await s.run();
+    fs.rmSync(STOP_FILE, { force: true });
+    check('STOP file halts run', res.reason === 'stopped', `reason=${res.reason}`);
+    check('halts promptly', res.sent <= 3, `sent=${res.sent}`);
+  }
+}

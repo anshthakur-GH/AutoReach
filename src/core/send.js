@@ -37,6 +37,10 @@ async function findCardFor(page, person, sel) {
   if (!(await anchor.count())) return null;
 
   for (const xp of [
+    // Nearest ancestor that actually contains a Message control. Works on the
+    // connections page and on the search-with-filters page, which has no
+    // ConnectionCard_ keys at all.
+    "xpath=ancestor::*[.//a[starts-with(@aria-label,'Send a message to')] or .//button[starts-with(@aria-label,'Send a message to')]][1]",
     'xpath=ancestor::*[@componentkey][1]',
     'xpath=ancestor::li[1]',
     'xpath=ancestor::div[.//a or .//button][1]',

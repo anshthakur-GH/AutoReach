@@ -12,7 +12,9 @@
     "discover": "node src/tools/discover.js",
     "scrape": "node src/cli/index.js scrape",
     "send": "node src/cli/index.js send",
-    "send:live": "node src/cli/index.js send --live"
+    "send:live": "node src/cli/index.js send --live",
+    "start": "node src/cli/index.js run",
+    "run:send": "node src/cli/index.js run"
   },
   "dependencies": {
     "playwright-core": "^1.49.0"

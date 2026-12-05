@@ -23,7 +23,7 @@ export async function detectBlock(page, sel) {
  *
  * Returns diagnostics so the caller can tell "no new content" from "not scrolling".
  */
-async function scrollStep(page, cardSelectors, fraction) {
+export async function scrollStep(page, cardSelectors, fraction) {
   return page.evaluate(
     ({ selectors, frac }) => {
       const scrollableAncestor = (start) => {
