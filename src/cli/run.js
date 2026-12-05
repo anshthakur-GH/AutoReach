@@ -179,7 +179,8 @@ export async function cmdRun() {
   const session = new LiveSession({ page, settings, selectors, template });
 
   console.log(`\n${rule()}`);
-  console.log(`${B('Running.')}   ${B('P')}=pause/resume   ${B('Q')}=stop   ${D('(or create data/STOP)')}`);
+  console.log(`${B('Running.')}   ${B('P')}=pause/resume   ${B('Q')}=stop   ${B('Ctrl-C')}=stop`);
+  console.log(D(`             if the keys do not respond, from another window:  ni data\\STOP -Force`));
   console.log(rule() + '\n');
 
   let line = '';
@@ -205,9 +206,18 @@ export async function cmdRun() {
   session.on('exhausted', () => commit(D('  reached the end of the list')));
 
   // Raw keypresses so P and Q work mid-run without needing Enter.
+  //
+  // closePrompts() calls rl.close(), which PAUSES stdin. Enabling raw mode on a
+  // paused stream yields no 'keypress' events at all - and because raw mode also
+  // stops Ctrl-C from raising SIGINT, that left no way to stop the run except
+  // the STOP file. stdin must be explicitly resumed.
+  const keysArmed = Boolean(input.isTTY);
+  const wasRaw = keysArmed ? input.isRaw : false;
+
   readline.emitKeypressEvents(input);
-  const wasRaw = input.isTTY ? input.isRaw : false;
-  if (input.isTTY) input.setRawMode(true);
+  if (keysArmed) input.setRawMode(true);
+  input.resume();
+
   const onKey = (_str, key) => {
     if (!key) return;
     if (key.ctrl && key.name === 'c') { commit(Y('\n  Ctrl-C — stopping cleanly…')); session.stop(); return; }
@@ -216,10 +226,22 @@ export async function cmdRun() {
   };
   input.on('keypress', onKey);
 
+  // Belt and braces: with raw mode on, Ctrl-C arrives as a keypress rather than
+  // a signal, but if raw mode could not be enabled this still catches it.
+  const onSigint = () => { commit(Y('\n  interrupt — stopping cleanly…')); session.stop(); };
+  process.on('SIGINT', onSigint);
+
+  if (!keysArmed) {
+    console.log(Y('  ! this terminal is not interactive — P and Q will not work'));
+    console.log(Y(`  ! to stop, run in another window:  ni "${STOP_FILE}" -Force`) + '\n');
+  }
+
   const res = await session.run();
 
   input.off('keypress', onKey);
-  if (input.isTTY) input.setRawMode(wasRaw);
+  process.off('SIGINT', onSigint);
+  if (keysArmed) input.setRawMode(wasRaw);
+  input.pause();
 
   console.log(`\n${rule()}`);
   console.log(`${B('Finished.')}  sent=${G(res.sent)}  failed=${res.failed ? R(res.failed) : '0'}  reason=${res.reason}`);

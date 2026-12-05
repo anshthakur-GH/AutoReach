@@ -134,9 +134,18 @@ it or it reaches the end.
 
 If the terminal isn't in front of you:
 
-```sh
-echo. > data\STOP     # stops within about a second
-del data\STOP         # allow runs again
+PowerShell (what you're most likely in):
+
+```powershell
+ni data\STOP -Force    # stops within about a second
+ri data\STOP           # allow runs again
+```
+
+Command Prompt:
+
+```bat
+echo. > data\STOP
+del data\STOP
 ```
 
 ---
@@ -162,7 +171,7 @@ del data\STOP         # allow runs again
 | Nothing sends / "failed card-not-found" | LinkedIn changed its page. Run `npm run doctor` — it names the broken selector. Then `npm run discover` and edit `config/selectors.json`. |
 | Wrong name in the greeting | Edit the message, or skip that person. |
 
-`npm test` runs 49 checks with no browser needed — useful to confirm the logic
+`npm test` runs 60 checks with no browser needed — useful to confirm the logic
 itself is intact.
 
 ---

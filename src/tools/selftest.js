@@ -160,6 +160,7 @@ async function main() {
   res = await r2.run(people(10, 'a'), { dryRun: false });
   check('abort() halts the run', res.reason === 'stop-requested', `reason=${res.reason}`);
 
+  await keypressTests();
   await sessionTests();
 
   restore();
@@ -384,5 +385,61 @@ async function sessionTests() {
     fs.rmSync(STOP_FILE, { force: true });
     check('STOP file halts run', res.reason === 'stopped', `reason=${res.reason}`);
     check('halts promptly', res.sent <= 3, `sent=${res.sent}`);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Stopping the run must always be possible.
+// ---------------------------------------------------------------------------
+async function keypressTests() {
+  const readlineM = await import('node:readline');
+  const { PassThrough } = await import('node:stream');
+
+  console.log('\n--- pause/stop keys stay live after the prompts close ---');
+
+  const mkStdin = () => {
+    const st = new PassThrough();
+    st.isTTY = false;
+    st.setRawMode = () => {};
+    return st;
+  };
+
+  // Closing a readline interface PAUSES its input stream. Enabling raw mode on
+  // a paused stream produces no keypress events at all - and since raw mode
+  // also stops Ctrl-C raising SIGINT, that leaves no way to stop a run. This
+  // shipped once; it must not come back.
+  {
+    const input = mkStdin();
+    readlineM.createInterface({ input, output: new PassThrough() }).close();
+    check('readline.close() pauses stdin (the trap)', input.isPaused() === true);
+
+    readlineM.emitKeypressEvents(input);
+    let fired = 0;
+    input.on('keypress', () => fired++);
+    input.write('q');
+    await new Promise((r) => setTimeout(r, 100));
+    check('no keypresses while paused (the symptom)', fired === 0, `fired=${fired}`);
+
+    input.resume();
+    check('resume() un-pauses stdin (the fix)', input.isPaused() === false);
+    input.write('q');
+    await new Promise((r) => setTimeout(r, 100));
+    // Input written while paused is buffered and replays on resume, so the
+    // tally can exceed one. What matters is that events now arrive at all.
+    check('keypresses arrive after resume()', fired >= 1, `fired=${fired}`);
+  }
+
+  // The run command must actually call resume() after closing its prompts.
+  {
+    const fsM = await import('node:fs');
+    // Normalise line endings: the file is stored with CRLF on Windows.
+    const src = fsM
+      .readFileSync(new URL('../cli/run.js', import.meta.url), 'utf8')
+      .split(String.fromCharCode(13)).join("");
+    const closeAt = src.indexOf('closePrompts();\n  const session');
+    const resumeAt = src.indexOf('input.resume()');
+    check('run.js calls input.resume() after closing prompts', resumeAt > closeAt && closeAt !== -1, `close@${closeAt} resume@${resumeAt}`);
+    check('run.js registers a SIGINT fallback', src.includes("process.on('SIGINT'"));
+    check('run.js warns when the terminal is not interactive', src.includes('not interactive'));
   }
 }

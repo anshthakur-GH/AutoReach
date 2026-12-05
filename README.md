@@ -119,7 +119,7 @@ Verified on Chrome 158.
 | **Kill switch** | Create `data/STOP` — halts within ~1s, mid-wait. Ctrl-C also works |
 
 ```sh
-npm test   # 28 offline checks covering every rail above, no browser needed
+npm test   # 60 offline checks covering every rail above, no browser needed
 ```
 
 ---
