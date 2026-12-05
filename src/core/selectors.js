@@ -10,6 +10,7 @@ export function loadSelectors() {
  * `scope` may be a Page or a Locator. Returns null when none match.
  */
 export async function resolve(scope, candidates) {
+  if (!Array.isArray(candidates)) return null;
   for (const sel of candidates) {
     try {
       if ((await scope.locator(sel).count()) > 0) return sel;
@@ -45,6 +46,7 @@ export async function anyPresent(scope, candidates) {
  * positive. Block detection must key on what the user can actually see.
  */
 export async function anyVisible(scope, candidates) {
+  if (!Array.isArray(candidates)) return null;
   for (const sel of candidates) {
     try {
       const loc = scope.locator(sel);

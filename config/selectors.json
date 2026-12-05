@@ -1,28 +1,32 @@
 {
-  "_comment": "Ordered fallback lists. First selector that matches wins. Run `npm run discover` against a live LinkedIn connections page and update these when LinkedIn changes its DOM. Run `npm run doctor` to see which ones still resolve.",
+  "_comment": "Ordered fallback lists - the first selector that matches wins. Derived from the live LinkedIn connections page on 2026-12-03. Run `npm run discover` and update these when LinkedIn changes its DOM; run `npm run doctor` to see which ones still resolve.",
+
+  "_note_on_classnames": "LinkedIn's CSS classes on this page are obfuscated and rotate between deploys (hcbjj4, juqkea, ...). Never anchor on them. The `componentkey` attributes and ARIA labels are stable and semantic - prefer those.",
+
+  "_note_on_batches": "Card keys are ConnectionCard_<batchIndex>-<slug>: batch 0 is the first ten, then ConnectionCard_10-*, ConnectionCard_20-* as you scroll. Match the ConnectionCard_ prefix WITHOUT a batch number, or you silently capture only the first ten. Note ConnectionCardProfileImage_* is a different element and is correctly excluded by the trailing underscore.",
 
   "connectionCard": [
-    "[componentkey*='ConnectionsList'] > div > div",
+    "[componentkey^='ConnectionCard_']",
     "[data-view-name='connections-list'] li",
-    "li.mn-connection-card",
-    ".mn-connection-card",
-    "section.scaffold-finite-scroll__content > ul > li"
-  ],
-
-  "cardName": [
-    "a[href*='/in/'] p:first-of-type",
-    ".mn-connection-card__name",
-    "a[href*='/in/'] span[dir='ltr']",
-    "span.entity-result__title-text a span[aria-hidden='true']"
+    "li.mn-connection-card"
   ],
 
   "cardProfileLink": [
     "a[href*='/in/']"
   ],
 
+  "cardName": [
+    "a[aria-label^='Send a message to']",
+    "[aria-label$='profile picture']",
+    "a[href*='/in/'] p",
+    ".mn-connection-card__name"
+  ],
+
   "cardMessageButton": [
+    "a[aria-label^='Send a message to']",
+    "a[href*='/messaging/compose']",
+    "button[aria-label^='Send a message to']",
     "button:has-text('Message')",
-    "a:has-text('Message')",
     ".mn-connection-card__message-btn"
   ],
 
@@ -35,21 +39,28 @@
   "composerBox": [
     ".msg-form__contenteditable[contenteditable='true']",
     "div[contenteditable='true'][role='textbox']",
-    ".msg-form__msg-content-container div[contenteditable='true']"
+    "[aria-label='Write a message…']",
+    "[aria-label='Write a message...']"
   ],
 
   "sendButton": [
     "button.msg-form__send-button",
     "button.msg-form__send-btn",
     ".msg-form__right-actions button[type='submit']",
-    "button:has-text('Send')"
+    "button[aria-label='Send']"
   ],
 
   "composerCloseButton": [
+    "button.msg-overlay-bubble-header__control:has-text('Close your draft conversation')",
+    "button.msg-overlay-bubble-header__control:has-text('Close your conversation')",
+    "button:has-text('Close your draft conversation')",
     "button[data-control-name='overlay.close_conversation_window']",
-    ".msg-overlay-bubble-header__control--close",
-    ".msg-overlay-bubble-header button[aria-label*='Close']"
+    ".msg-overlay-bubble-header__control--close"
   ],
+
+  "_note_on_shadow_dom": "The message composer renders inside an OPEN SHADOW ROOT. Playwright locators pierce shadow roots, so every composer selector below works through locators - but document.querySelectorAll inside page.evaluate() does NOT see them. Never reach for the composer from inside an evaluate() block.",
+
+  "_note_sentMessageBubble_optional": "Only present inside an existing conversation thread, not the compose-new overlay. Unused by send.js, which verifies a send by the composer clearing. 'DEAD' here is expected and harmless.",
 
   "sentMessageBubble": [
     ".msg-s-event-listitem__body",
@@ -57,6 +68,7 @@
   ],
 
   "blockSignals": {
+    "_comment": "Checked for VISIBILITY, not presence. LinkedIn ships a hidden captcha iframe on ordinary pages; a presence-only check aborts every run on a false positive.",
     "captcha": [
       "iframe[src*='captcha']",
       "iframe[title*='challenge']",

@@ -54,6 +54,7 @@ export async function doctor() {
 
   console.log('\n--- Block signals (should all be absent) ---');
   for (const [kind, list] of Object.entries(sel.blockSignals || {})) {
+    if (kind.startsWith('_') || !Array.isArray(list)) continue;
     const visible = await anyVisible(page, list);
     const inDom = await resolve(page, list);
     if (visible) console.log(` ${RED('VISIBLE')}  ${kind} -> ${visible}`);

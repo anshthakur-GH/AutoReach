@@ -7,7 +7,7 @@ import { loadSelectors } from '../core/selectors.js';
 import { attach, findLinkedInPage, healthChecks } from '../core/browser.js';
 import { scrapeConnections } from '../core/scrape.js';
 import { Runner, stopFileExists } from '../core/runner.js';
-import { loadTemplate, buildMessage, unresolvedPlaceholders } from '../core/message.js';
+import { loadTemplate, buildMessage, unresolvedPlaceholders, looksSuspicious } from '../core/message.js';
 import * as history from '../core/history.js';
 import { capForDay } from '../core/pacing.js';
 import { CONNECTIONS_FILE, STOP_FILE, DATA_DIR } from '../core/paths.js';
@@ -25,6 +25,7 @@ function parseArgs(argv) {
     if (a === '--live') args.live = true;
     else if (a === '--dry-run') args.live = false;
     else if (a === '--limit') args.limit = parseInt(argv[++i], 10);
+    else if (a === '--max') args.max = parseInt(argv[++i], 10);
     else if (a === '--fresh') args.fresh = true;
     else if (a.startsWith('--')) args[a.slice(2)] = true;
     else args._.push(a);
@@ -53,7 +54,7 @@ async function cmdCheck() {
   await browser.close();
 }
 
-async function cmdScrape() {
+async function cmdScrape(args = {}) {
   const { settings, selectors, browser, page } = await connect();
 
   if (!/linkedin\.com\/mynetwork/.test(page.url())) {
@@ -64,9 +65,22 @@ async function cmdScrape() {
   }
 
   console.log('\nScrolling the connections list...');
-  const result = await scrapeConnections(page, settings, selectors, (ev, data) => {
-    if (ev === 'progress') process.stdout.write(`\r  round ${data.round}  found ${data.found}   `);
-  });
+  if (args.max) console.log(D(`  stopping once ${args.max} people are collected`));
+
+  const result = await scrapeConnections(
+    page,
+    settings,
+    selectors,
+    (ev, data) => {
+      if (ev !== 'progress') return;
+      const s = data.scroll;
+      const pos = s ? `${s.tag || s.mode} ${s.after}/${s.max}${s.atBottom ? ' (bottom)' : ''}` : '';
+      process.stdout.write(
+        `\r  round ${String(data.round).padStart(3)}  found ${String(data.found).padStart(5)}  ${D(pos)}        `
+      );
+    },
+    { max: args.max }
+  );
   console.log('');
 
   if (result.blocked) {
@@ -132,6 +146,21 @@ async function cmdSend(args) {
     return;
   }
 
+  // Name parsing is heuristic across an unbounded space of display names.
+  // Surface the doubtful ones across the WHOLE queue, not just the previewed few.
+  const suspicious = eligible
+    .map((p) => ({ p, why: looksSuspicious(p.name) }))
+    .filter((x) => x.why);
+
+  if (suspicious.length) {
+    console.log(Y(`\n${suspicious.length} name(s) may not render well:`));
+    suspicious.slice(0, 12).forEach((x) =>
+      console.log(D(`  ${x.p.name}  ->  ${x.why}`))
+    );
+    if (suspicious.length > 12) console.log(D(`  ... and ${suspicious.length - 12} more`));
+    console.log(D('  Edit data/connections.json to fix or remove them.'));
+  }
+
   console.log('\nMessage preview:\n');
   for (const p of preview) {
     const text = buildMessage(template, p);
@@ -192,6 +221,7 @@ ${B('AutoReach')} - Offline Browser Automation
   npm run discover              dump live selectors from the current page
   npm run doctor                full health + selector check
   npm run scrape                scrape connections to data/connections.json
+  node src/cli/index.js scrape --max 50   stop after N people (testing)
 
   node src/cli/index.js send              dry run (default - sends nothing)
   node src/cli/index.js send --live       actually send
@@ -206,7 +236,7 @@ const cmd = args._[0];
 
 const run = {
   check: cmdCheck,
-  scrape: cmdScrape,
+  scrape: () => cmdScrape(args),
   send: () => cmdSend(args),
 }[cmd];
 

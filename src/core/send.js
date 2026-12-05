@@ -7,15 +7,41 @@ function slugOf(profileUrl) {
   return m ? m[1] : null;
 }
 
-/** Find the person's row on the connections page and the Message button inside it. */
+/**
+ * Find the person's row on the connections page and the Message control in it.
+ *
+ * LinkedIn embeds the profile slug in the card's own componentkey
+ * ("ConnectionCard_0-alexmorgan"), which is the most stable handle available -
+ * the CSS classes on this page are obfuscated and rotate between deploys.
+ */
 async function findCardFor(page, person, sel) {
   const slug = slugOf(person.profileUrl);
   if (!slug) return null;
 
+  // Preferred: address the card directly by its componentkey.
+  for (const cardSel of [
+    `[componentkey^="ConnectionCard_"][componentkey$="-${slug}"]`,
+    `[componentkey$="-${slug}"]`,
+  ]) {
+    const card = page.locator(cardSel).first();
+    if (!(await card.count().catch(() => 0))) continue;
+    const btn = await locateFirst(card, sel.cardMessageButton);
+    if (btn && (await btn.count())) {
+      const anchor = card.locator(`a[href*="/in/${slug}"]`).first();
+      return { card, button: btn, anchor: (await anchor.count()) ? anchor : card };
+    }
+  }
+
+  // Fallback: walk up from the profile link to whatever contains a Message control.
   const anchor = page.locator(`a[href*="/in/${slug}"]`).first();
   if (!(await anchor.count())) return null;
 
-  for (const xp of ['xpath=ancestor::li[1]', 'xpath=ancestor::div[.//button][1]', 'xpath=..']) {
+  for (const xp of [
+    'xpath=ancestor::*[@componentkey][1]',
+    'xpath=ancestor::li[1]',
+    'xpath=ancestor::div[.//a or .//button][1]',
+    'xpath=..',
+  ]) {
     const card = anchor.locator(xp);
     if (!(await card.count().catch(() => 0))) continue;
     const btn = await locateFirst(card, sel.cardMessageButton);

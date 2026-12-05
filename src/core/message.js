@@ -1,7 +1,12 @@
 import fs from 'node:fs';
 import { MESSAGE_FILE } from './paths.js';
 
-const HONORIFICS = /^(mr|mrs|ms|miss|dr|prof|professor|sir|er|ca|adv)\.?$/i;
+// Titles people put before their name on LinkedIn. Heuristic by nature - a
+// leading word matching one of these is dropped so greetings don't read
+// "Hi Architect,". Not exhaustive; `npm run send` flags anything suspicious
+// that survives.
+const HONORIFICS =
+  /^(mr|mrs|ms|miss|dr|prof|professor|sir|madam|er|ca|cs|cfa|adv|advocate|architect|engineer|chef|coach|capt|captain|maj|major|col|colonel|rev|reverend|pastor|pandit|pt|shri|smt|late)\.?$/i;
 
 // Emoji, pictographs, variation selectors, ZWJ.
 const EMOJI = /[\u{1F000}-\u{1FAFF}\u{2190}-\u{27BF}\u{FE0F}\u{200D}\u{2B00}-\u{2BFF}]/gu;
@@ -64,6 +69,22 @@ export function loadTemplate() {
 export function buildMessage(template, person, rng = Math.random) {
   const first = extractFirstName(person.name) || person.name?.trim() || 'there';
   return renderTemplate(template, { first_name: first }, rng);
+}
+
+/**
+ * Flags a first name that still looks like a title or an artefact rather than a
+ * name, so the dry run can surface it before anything is sent. Extraction is
+ * heuristic across an unbounded space of how people write their display names;
+ * this is the safety net for what the heuristic misses.
+ */
+export function looksSuspicious(fullName) {
+  const first = extractFirstName(fullName);
+  if (!first) return 'no first name could be extracted';
+  if (first.length <= 2) return `very short first name ("${first}")`;
+  if (/^(the|team|official|founder|ceo|cto|coo|owner|director|head|mr|ms)$/i.test(first))
+    return `looks like a title, not a name ("${first}")`;
+  if (/\d/.test(first)) return `contains digits ("${first}")`;
+  return null;
 }
 
 /** Remaining unresolved {placeholders} - surfaced by the dry run before anything sends. */
